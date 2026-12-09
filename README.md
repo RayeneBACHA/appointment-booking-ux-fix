@@ -1,147 +1,115 @@
+# Appointment Booking UX Investigation and Local Fix
 
-# Appointment Booking UX Fix
+Independent React + Vite prototype investigating a usability issue observed in the online appointment-booking flow of the **Bundesagentur für Arbeit** (German Federal Employment Agency).
 
-A React + Vite project that reproduces and addresses a usability issue observed in the online appointment booking system of the German Federal Employment Agency (Bundesagentur für Arbeit).
+**Original page:** [Online appointment booking](https://web.arbeitsagentur.de/portal/terminvereinbarung/pc/agenturen/anliegenauswahl)
 
-## 1. Project Overview
+> This is an independent learning project, not an official BA application or a patch to its production system. All appointment options shown in the prototype are local mock data. The prototype does not book appointments or use BA backend APIs.
 
-The project demonstrates an issue with address-form processing and explores possible improvements to the user experience.
+## Problem 1 — Appointment options wait for an additional interaction
 
-Original application:
-https://web.arbeitsagentur.de/portal/terminvereinbarung/pc/agenturen/anliegenauswahl
+After the required address fields are filled, the **„Ihr Anliegen“** section may remain hidden, even though **Deutschland** is already selected. Moving focus away from the last edited field, for example by pressing **Tab** or clicking elsewhere, triggers the next step. The behavior was reported on desktop and mobile devices, and was observed regardless of which field was edited last.
 
-This is an independent educational project and is not affiliated with or endorsed by the Bundesagentur für Arbeit.
+This can leave users without a clear indication of how to continue.
 
-## 2. Problem Description
+### Evidence: Before and after the focus change
 
-When a user completes the required address fields, the appointment options do not immediately appear.
+**Before:** The address form is displayed, but the appointment-reason section is not yet visible. No `concerns` request is present in the filtered network list.
 
-The user must perform an additional action, such as:
+![Address form before the focus change](src/assets/screenshots/01-before-focus-change.png)
 
-- Pressing Tab
-- Clicking outside the input field
-- Changing focus to another element
+**After:** Following a further interaction, the `concerns` XHR request appears with HTTP **200**, and the **„Ihr Anliegen“** section is shown.
 
-The behavior was observed on desktop and mobile devices.
+![Appointment-reason section after focus change, with concerns request](src/assets/screenshots/02-after-focus-change.png)
 
-This may confuse users who expect the appointment options to appear after entering their address.
+## Investigation
 
-## 3. Technical Investigation
+The issue was explored using Chrome DevTools (Elements, Console and Network).
 
-The behavior was investigated using Chrome DevTools.
+- Typing in a text field produced normal `keydown`, `input` and `keyup` events.
+- Moving focus away from the edited field produced `change`, `blur` and `focusout` events.
+- In the observed reproduction, the `concerns` XHR request appeared only after that additional interaction. It returned HTTP **200** and the appointment options appeared.
+- Pressing **Alt** in the tested browser also caused the field to lose focus. This was confirmed by the corresponding `blur` and `focusout` events.
 
-### Browser Events
+**Hypothesis:** Form validation or loading the appointment reasons may depend on a commit/focus-related event rather than reacting to completed input immediately. This remains a hypothesis. The original implementation and exact root cause were not available for inspection.
 
-While entering the address, the browser produces normal `input` events.
+## Local prototype
 
-After the user leaves the active field, additional events occur:
+The project contains two modes for comparison.
 
-- `change`
-- `blur`
-- `focusout`
+| Mode      | Behavior                                                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Buggy** | Simulates the observed behavior by showing appointment reasons when the last edited field loses focus.                                                              |
+| **Fixed** | Adds a **Weiter** submit button and supports **Enter** to continue. Also demonstrates an optional seven-second idle update after the input passes basic validation. |
 
-### Network Analysis
+Both modes keep the form and the appointment-reason list local. The **Fixed** mode is a UX proposal, not a confirmed solution for the production Angular code.
 
-The application sends an XHR request named `concerns` after the additional user interaction.
+### Prototype screenshots
 
-The observed request returned HTTP 200, followed by the appearance of the appointment options.
+The two images below show the local React interface before entering an address. The main difference is the explicit action offered in Fixed mode. They illustrate the user interface, not the event behavior itself.
 
-This suggests that the update may depend on an input-commit or focus-related event.
+**Buggy mode:** No visible Continue button. Users must leave the edited field before the appointment-reason section can appear.
 
-The exact root cause in the original Angular application remains unconfirmed.
+![Local React prototype in Buggy mode](src/assets/screenshots/04-local-buggy-mode.png)
 
-## 4. Local Implementation
+**Fixed mode:** Provides a visible **Weiter zu „Ihr Anliegen“** button and supports form submission with **Enter**. An optional seven-second idle update is also implemented.
 
-The project provides two modes.
+![Local React prototype in Fixed mode](src/assets/screenshots/05-local-fixed-mode.png)
 
-### Buggy Mode
+### Why a Continue button?
 
-Simulates the observed behavior:
+A dedicated action makes it possible to proceed without discovering an implicit keyboard or focus behavior. It also lets users take their time when typing. The seven-second timer is an experimental alternative, not a reliable way to know whether a user has finished typing.
 
-- The user completes the address.
-- The appointment options remain hidden.
-- Leaving the final field triggers their display.
+## Problem 2 — Possible address-validation gap
 
-### Fixed Mode
+An additional observation suggests that invented street names or house numbers can pass through the address-entry step and reach the appointment-reason selection interface.
 
-Implements three improvements:
+![Address form with a made-up street name and house number](src/assets/screenshots/03-address-validation.png)
 
-1. A Continue button to confirm the address.
-2. Support for submitting the form using Enter.
-3. An optional automatic update after seven seconds without further input, provided the required fields pass validation.
+This screenshot supports a **potential data-quality / validation concern**. It does **not** by itself establish that the address was verified, that a final appointment was booked, or that a security vulnerability exists. Server-side checks and the intended business rules have not been independently established.
 
-Validation messages are displayed when the user attempts to continue with incomplete or invalid fields.
+The local prototype currently checks basic requirements (nonempty text fields, a five-digit postal code and country selection). It does not check whether a street or house number exists.
 
-The seven-second delay is an experimental UX choice, not a verified solution to the original application's underlying issue.
+## Run locally
 
-## 5. Technologies
-
-- React
-- JavaScript
-- Vite
-- HTML
-- CSS
-- Git
-
-## 6. Installation
-
-Clone the repository:
-
-```bash
-git clone <https://github.com/RayeneBACHA/appointment-booking-ux-fix.git>
-```
-
-Enter the project directory:
-
-```bash
-cd appointment-booking-ux-fix
-```
-
-Install dependencies:
+Requirements: Node.js and npm.
 
 ```bash
 npm install
-```
-
-Start the development server:
-
-```bash
 npm run dev
 ```
 
-Open the local URL displayed in the terminal.
+Open the local URL printed by Vite (typically `http://localhost:5173`).
 
-## 7. Testing
+To check the production build:
 
-1. Select Buggy Mode.
-2. Complete all address fields.
-3. Observe that the appointment options remain hidden.
-4. Move focus away from the final input.
-5. Observe that the options appear.
-6. Switch to Fixed Mode.
-7. Modify an address field.
-8. Press Enter or click Continue to display the options.
+```bash
+npm run build
+```
 
-Alternatively, wait seven seconds after completing the fields.
+## Test the UX comparison
 
-All appointment options are simulated locally.
+1. Select **Buggy version** and fill in the required address fields.
+2. Observe that **„Ihr Anliegen“** does not appear until the current field loses focus.
+3. Switch to **Fixed version**.
+4. Edit a field and confirm with **Enter** or the **Weiter** button.
+5. Optionally, after completing all basic validation fields, leave the form unchanged for seven seconds to observe the idle update.
+6. Enter missing or malformed data and submit to view the validation message.
 
-## 8. Limitations
+The appointment options are mock data. No live booking is created.
 
-- This is a React reproduction, not the original Angular source code.
-- No requests are sent to the Bundesagentur für Arbeit's appointment backend.
-- The current validation checks required fields, postal-code format, and country selection.
-- It does not verify whether a physical address exists.
-- The project does not create real appointments.
+## Technology
 
-## 9. Possible Future Improvements
+React, JavaScript, Vite, CSS, Chrome DevTools and Git.
 
-- Validate postal-code and municipality combinations.
-- Integrate an authorized address-verification service.
-- Improve field-specific error messages.
-- Add automated tests for keyboard and mobile interactions.
-- Evaluate accessibility with keyboard and screen-reader testing.
+## Limitations and future work
 
-## 10. Purpose
+- This is a behavioral reproduction built in React. The original website appears to use Angular; this project is not a direct code patch.
+- The precise trigger inside the original app has not been proven.
+- The project has no address-registry integration or live booking backend.
+- The `concerns` request is documented through browser observation, not reproduced as a call to BA systems.
+- Possible improvements include per-field error messages, accessible status feedback, keyboard/screen-reader checks, and address verification through an authorized data source.
 
-The project was developed to investigate a real-world usability problem, demonstrate a possible solution, and support technical discussion with the responsible development team.
+## Repository and use
+
+The repository was prepared as a private code-review portfolio project. Access to a private GitHub repository requires an invitation from its owner; sharing the URL alone does not grant access.
